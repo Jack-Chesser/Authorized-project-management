@@ -1,5 +1,6 @@
+const jwt = require('jsonwebtoken');
+
 const express = require('express');
-const session = require('express-session');
 const bcrypt = require('bcryptjs');
 const { db, User, Project, Task } = require('./database/setup');
 require('dotenv').config();
@@ -10,29 +11,33 @@ const PORT = process.env.PORT || 3000;
 // Middleware
 app.use(express.json());
 
-// Session middleware (TODO: Replace with JWT)
-app.use(session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: { 
-        secure: false,
-        maxAge: 24 * 60 * 60 * 1000 // 24 hours
-    }
-}));
 
-// TODO: Create JWT middleware to replace session auth
+// JWT Authentication Middleware
 function requireAuth(req, res, next) {
-    if (req.session && req.session.userId) {
-        req.user = {
-            id: req.session.userId,
-            name: req.session.userName,
-            email: req.session.userEmail
-        };
+    try {
+        // Get Authorization header
+        const authHeader = req.headers.authorization;
+
+        // Check if header exists and starts with Bearer
+        if (!authHeader || !authHeader.startsWith('Bearer ')) {
+            return res.status(401).json({
+                error: 'Access denied. No token provided.'
+            });
+        }
+
+        // Extract token from "Bearer <token>"
+        const token = authHeader.split(' ')[1];
+
+        // Verify token using JWT secret
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        // Store decoded user information on request
+        req.user = decoded;
+
         next();
-    } else {
-        res.status(401).json({ 
-            error: 'Authentication required. Please log in.' 
+    } catch (error) {
+        return res.status(401).json({
+            error: 'Invalid or expired token.'
         });
     }
 }
@@ -123,14 +128,15 @@ app.post('/api/login', async (req, res) => {
     }
 });
 
-// POST /api/logout - User logout
+
+// POST /api/logout - JWT logout
 app.post('/api/logout', (req, res) => {
-    req.session.destroy((err) => {
-        if (err) {
-            return res.status(500).json({ error: 'Failed to logout' });
-        }
-        res.json({ message: 'Logout successful' });
+
+    // JWT is stateless, so no server-side logout is required
+    res.json({
+        message: 'Logout successful'
     });
+
 });
 
 // USER ROUTES
